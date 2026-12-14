@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
-from sqlalchemy import select, delete
+from sqlalchemy import select, delete, update
 from sqlalchemy.orm import selectinload
 
 from app.database import SessionLocal
@@ -29,19 +29,62 @@ router = APIRouter()
 templates = configure_templates(Jinja2Templates(directory="app/templates"))
 
 
-@router.get("/activity", response_class=HTMLResponse)
-def activity(request: Request):
+CLEARABLE_ACTIVITY = {
+    FileTransfer: ("COMPLETE",),
+    FileTask: ("COMPLETE", "CANCELLED"),
+    SourceObservation: ("COMPLETED", "CANCELLED"),
+}
+
+
+def visible_activity(model):
+    return model.hidden.is_(False) | model.state.not_in(CLEARABLE_ACTIVITY[model])
+
+
+@router.post("/activity/clear")
+def clear_activity():
     with SessionLocal() as session:
-        transfers = list(session.scalars(select(FileTransfer).order_by(FileTransfer.created_at.desc()).limit(100)))
-        batches = list(session.scalars(select(FileBatch).order_by(FileBatch.created_at.desc()).limit(30)))
-        tasks = list(session.scalars(select(FileTask).order_by(FileTask.created_at.desc()).limit(100)))
-        observations = list(session.scalars(select(SourceObservation).order_by(SourceObservation.id.desc()).limit(100)))
+        lock_file_operations(session)
+        for model, states in CLEARABLE_ACTIVITY.items():
+            session.execute(update(model).where(model.state.in_(states)).values(hidden=True))
+        session.commit()
+    return RedirectResponse("/activity", status_code=303)
+
+
+@router.get("/activity", response_class=HTMLResponse)
+def activity(request: Request, history: bool = False, page: int = 1):
+    page = max(1, page)
+    with SessionLocal() as session:
+        transfer_query = select(FileTransfer)
+        task_query = select(FileTask).where(FileTask.batch_id.is_(None))
+        batch_query = select(FileBatch)
+        observation_query = select(SourceObservation)
+        if not history:
+            transfer_query = transfer_query.where(visible_activity(FileTransfer))
+            task_query = task_query.where(visible_activity(FileTask))
+            observation_query = observation_query.where(visible_activity(SourceObservation))
+            batch_query = batch_query.where(select(FileTask.id).where(
+                FileTask.batch_id == FileBatch.id, visible_activity(FileTask)
+            ).exists())
+
+        def rows(statement):
+            return session.scalars(statement.offset((page - 1) * 50).limit(51)).all()
+
+        transfers = rows(transfer_query.order_by(FileTransfer.created_at.desc(), FileTransfer.id.desc()))
+        batches = rows(batch_query.order_by(FileBatch.created_at.desc(), FileBatch.id.desc()))
+        tasks = rows(task_query.order_by(FileTask.created_at.desc(), FileTask.id.desc()))
+        observations = rows(observation_query.order_by(SourceObservation.id.desc()))
+        has_next = any(len(group) > 50 for group in (transfers, batches, tasks, observations))
+        active = session.scalar(select(FileTask.id).where(FileTask.state.in_(("QUEUED", "RUNNING"))).limit(1))
         sources = {source.id: source.name for source in session.scalars(select(AnalysisSource))}
         hashes = [item.content_hash for item in observations if item.content_hash]
         duplicates = dict(session.execute(select(AnalyzedContent.content_hash, AnalyzedContent.release_id).where(
             AnalyzedContent.content_hash.in_(hashes))).all())
     return templates.TemplateResponse(request=request, name="activity.html", context={
-        "active_file_tasks":any(t.state in {"QUEUED","RUNNING"} for t in tasks),"batches":batches,"tasks":tasks,"transfers": transfers, "observations": observations, "source_names": sources, "duplicate_releases": duplicates})
+        "active_file_tasks": bool(active) and not history, "history": history,
+        "page": page, "has_next": has_next, "batches": batches[:50], "tasks": tasks[:50],
+        "transfers": transfers[:50], "observations": observations[:50],
+        "source_names": sources, "duplicate_releases": duplicates,
+    })
 
 
 @router.post("/activity/transfers/{transfer_id}/resume")

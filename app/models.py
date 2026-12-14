@@ -121,6 +121,7 @@ class WorkflowSettings(Base):
 
 class FileTransfer(Base):
     __tablename__ = "file_transfers"
+    hidden: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
 
     id: Mapped[str] = mapped_column(String, primary_key=True)
     release_id: Mapped[int] = mapped_column(Integer, index=True)
@@ -142,6 +143,7 @@ class FileTransfer(Base):
 
 class SourceObservation(Base):
     __tablename__ = "source_observations"
+    hidden: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     __table_args__ = (UniqueConstraint("source_id", "path"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -208,6 +210,7 @@ class FileBatch(Base):
 
 class FileTask(Base):
     __tablename__ = "file_tasks"
+    hidden: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     id: Mapped[str] = mapped_column(String, primary_key=True)
     batch_id: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
     release_id: Mapped[int] = mapped_column(Integer, index=True)

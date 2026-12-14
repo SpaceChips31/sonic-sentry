@@ -1,0 +1,23 @@
+{% macro controls(path, clear_path, history, back_label) %}
+{% if history %}
+<a class="button secondary" href="{{ path }}">{{ back_label }}</a>
+{% else %}
+<a class="button secondary" href="{{ path }}?history=true">{{ _('Full history') }}</a>
+{% if can_operate() %}
+<form method="post" action="{{ clear_path }}">
+    {{ csrf_input() }}
+    <button class="button secondary" type="submit">{{ _('Clear completed and cancelled') }}</button>
+</form>
+{% endif %}
+{% endif %}
+{% endmacro %}
+
+{% macro pagination(page, has_next, history) %}
+{% if page > 1 or has_next %}
+<nav class="heading-actions" aria-label="{{ _('Pages') }}">
+    {% if page > 1 %}<a class="button secondary" href="?history={{ history|lower }}&amp;page={{ page - 1 }}">{{ _('Previous') }}</a>{% endif %}
+    <span>{{ page }}</span>
+    {% if has_next %}<a class="button secondary" href="?history={{ history|lower }}&amp;page={{ page + 1 }}">{{ _('Next') }}</a>{% endif %}
+</nav>
+{% endif %}
+{% endmacro %}
