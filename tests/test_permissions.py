@@ -12,6 +12,11 @@ from test_workflow import configure,report
 pytestmark=pytest.mark.skipif(os.name!="posix",reason="POSIX permissions are verified on Linux CI and in the container")
 
 
+@pytest.fixture(autouse=True)
+def enforce_permissions(monkeypatch):
+    monkeypatch.setenv("SONIC_PERMISSIONS_MODE", "enforce")
+
+
 @pytest.mark.parametrize("portable",[False,True])
 def test_private_album_becomes_group_writable_and_traversable(setup,monkeypatch,portable):
     configure(setup)
