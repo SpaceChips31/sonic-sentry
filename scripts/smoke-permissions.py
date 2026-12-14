@@ -1,5 +1,6 @@
 """Exercise shared media transfers with separate Sonic Sentry and Picard UIDs."""
 import os
+import stat
 import subprocess
 import tempfile
 from pathlib import Path
@@ -116,6 +117,7 @@ def identity(uid,gid,groups):
         os.setgid(gid)
         os.setuid(uid)
     return drop
+
 
 def staging_permissions(path):
     info = path.stat()
