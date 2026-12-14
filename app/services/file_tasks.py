@@ -1,6 +1,7 @@
 """Persistent, preflighted file operations processed by the worker, not HTTP requests."""
 import hashlib
 import json
+import os
 import shutil
 import tempfile
 from pathlib import Path
@@ -47,21 +48,17 @@ def preflight(release_ids, mode):
                     raise FileOperationError("destination already exists; refusing to overwrite")
                 if not destination.parent.is_dir():
                     raise FileOperationError("staging directory is missing")
-                shared_gid=probe_permissions(destination.parent)
-                row["media_gid"]=shared_gid
-                with tempfile.TemporaryFile(dir=destination.parent):
-                    pass
-                with tempfile.TemporaryFile(dir=source):
-                    pass
                 if destination.parent.is_relative_to(source):
                     raise FileOperationError("destination cannot be inside the source album")
-                parents=set()
+                row["media_gid"] = probe_permissions(destination.parent)
                 for file in album_files(source):
                     with file.open("rb") as readable:
                         readable.read(1)
-                    parents.add(file.parent)
-                for parent in parents:
-                    with tempfile.TemporaryFile(dir=parent):
+                # Source cleanup also needs to remove empty directories and the album root.
+                with tempfile.TemporaryFile(dir=source.parent):
+                    pass
+                for directory, _, _ in os.walk(source, followlinks=False):
+                    with tempfile.TemporaryFile(dir=directory):
                         pass
                 manifest = snapshot(source)
                 row.update(ok=True, source=str(source), destination=str(destination),
