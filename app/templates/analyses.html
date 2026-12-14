@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "history_controls.html" import controls, pagination with context %}
 {% macro job_table(jobs) %}
 <div class="queue-table"><table><thead><tr><th>{{ _('Source') }}</th><th>{{ _('Release') }}</th><th>{{ _('Progress') }}</th><th>{{ _('Status') }}</th><th>{{ _('Actions') }}</th></tr></thead><tbody>
 {% for job in jobs %}<tr>
@@ -10,18 +11,29 @@
 </tr>{% if job.error %}<tr class="job-error-row"><td colspan="5">{{ job.error }} {% if job.release_id %}<a href="/activity">{{ _('Activity') }}</a>{% endif %}</td></tr>{% endif %}{% endfor %}
 </tbody></table></div>
 {% endmacro %}
-{% block title %}{{ _('Analysis queue') }} · {{ app_name }}{% endblock %}
+{% block title %}{{ _('Analysis history') if history else _('Analysis queue') }} · {{ app_name }}{% endblock %}
 {% block content %}
 {% if request.query_params.get('forgotten','').isdigit() %}<div class="panel settings-panel" role="status">{{ _('Albums forgotten; files kept in place.') }} {{ request.query_params.get('forgotten') }}{% if request.query_params.get('requeued','0') != '0' %} · {{ _('Analyses queued') }}: {{ request.query_params.get('requeued') }}{% endif %}</div>{% endif %}
-<section class="page-heading"><div><p class="eyebrow">{{ _('Pipeline') }}</p><h1>{{ _('Analysis queue') }}</h1><p>{{ _('Cancellation stops analysis before file routing. Transfers finish safely once started.') }}</p></div><a class="button success" href="/analyses/new">{{ _('New analysis') }}</a></section>
+<section class="page-heading"><div><p class="eyebrow">{{ _('Pipeline') }}</p><h1>{{ _('Analysis history') if history else _('Analysis queue') }}</h1><p>{{ _('Cancellation stops analysis before file routing. Transfers finish safely once started.') }}</p></div>
+<div class="heading-actions">
+{{ controls('/analyses', '/analyses/clear/all', history, _('Back to queue')) }}
+<a class="button success" href="/analyses/new">{{ _('New analysis') }}</a></div></section>
+{% if history %}
+<section class="panel">
+{% if jobs %}{{ job_table(jobs) }}{% else %}<p class="group-empty">{{ _('No analyses yet') }}</p>{% endif %}
+</section>
+{{ pagination(page, has_next, history) }}
+{% else %}
 {% if has_active_jobs %}<div class="queue-live" role="status"><span class="live-dot"></span>{{ _('Live updates active · refreshing every 3 seconds') }}</div>{% endif %}
+{% if job_groups['PAUSED'] %}<section class="panel"><h2>{{ _('Paused') }}</h2>{{ job_table(job_groups['PAUSED']) }}</section>{% endif %}
 <div class="queue-groups">
 {% for status, empty_text in [('ANALYZING','No analysis currently running.'),('ROUTING','No transfers running.'),('QUEUED','No releases waiting.'),('FAILED','No failed analyses.'),('COMPLETED','No completed analyses.'),('CANCELLED','No cancelled analyses.')] %}
 <details class="queue-group {{ status|lower }}-group" {% if job_groups[status] and status in ['ANALYZING','ROUTING','QUEUED','FAILED'] %}open{% endif %}>
 <summary><span>{{ _(status.title()) }}</span><span class="group-count">{{ job_groups[status]|length }}</span></summary>
-{% if status in ['FAILED','COMPLETED','CANCELLED'] and job_groups[status] %}<form class="history-clear" method="post" action="/analyses/clear/{{ status|lower }}">{{ csrf_input() }}<fieldset class="permission-fields" {% if not can_operate() %}disabled{% endif %}><button class="clear-button" type="submit">{{ _('Clear') }}</button></fieldset></form>{% endif %}
+{% if status in ['COMPLETED','CANCELLED'] and job_groups[status] %}<form class="history-clear" method="post" action="/analyses/clear/{{ status|lower }}">{{ csrf_input() }}<fieldset class="permission-fields" {% if not can_operate() %}disabled{% endif %}><button class="clear-button" type="submit">{{ _('Clear') }}</button></fieldset></form>{% endif %}
 {% if job_groups[status] %}{{ job_table(job_groups[status]) }}{% else %}<p class="group-empty">{{ _(empty_text) }}</p>{% endif %}</details>
 {% endfor %}
 </div>
 {% if has_active_jobs %}<script>window.setTimeout(() => { if(!document.hidden) window.location.reload(); }, 3000);</script>{% endif %}
+{% endif %}
 {% endblock %}

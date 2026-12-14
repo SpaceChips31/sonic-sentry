@@ -185,7 +185,7 @@ def dashboard(request: Request):
             status: count
             for status, count in session.execute(
                 select(AnalysisJob.status, func.count(AnalysisJob.id))
-                .where(AnalysisJob.hidden.is_(False))
+                .where((AnalysisJob.hidden.is_(False) | AnalysisJob.status.not_in(CLEARABLE_JOBS)))
                 .group_by(AnalysisJob.status)
             )
         }
@@ -243,23 +243,24 @@ def dashboard(request: Request):
         )
 
 
-@app.get("/analyses", response_class=HTMLResponse)
-def analyses(request: Request):
-    with SessionLocal() as session:
-        status_priority = case(
-            (AnalysisJob.status == "ANALYZING", 0),
-            (AnalysisJob.status == "QUEUED", 1),
-            (AnalysisJob.status == "FAILED", 2),
-            (AnalysisJob.status == "COMPLETED", 3),
-            else_=4,
-        )
+CLEARABLE_JOBS = ("COMPLETED", "CANCELLED")
 
-        jobs = session.scalars(
-            select(AnalysisJob).where(AnalysisJob.hidden.is_(False)).order_by(
-                status_priority,
-                AnalysisJob.id.desc(),
+
+@app.get("/analyses", response_class=HTMLResponse)
+def analyses(request: Request, history: bool = False, page: int = 1):
+    page = max(1, page)
+    with SessionLocal() as session:
+        statement = select(AnalysisJob).order_by(AnalysisJob.id.desc())
+        if history:
+            statement = statement.offset((page - 1) * 50).limit(51)
+        else:
+            statement = statement.where(
+                AnalysisJob.hidden.is_(False) | AnalysisJob.status.not_in(CLEARABLE_JOBS)
             )
-        ).all()
+        jobs = session.scalars(statement).all()
+        has_next = history and len(jobs) > 50
+        if history:
+            jobs = jobs[:50]
 
         release_links = dict(session.execute(select(Release.source_path, Release.id)).all())
         for path, release_id in session.execute(select(ReleaseOperation.source_path, ReleaseOperation.release_id).order_by(ReleaseOperation.id)):
@@ -275,6 +276,7 @@ def analyses(request: Request):
                 "QUEUED",
                 "ROUTING",
                 "CANCELLED",
+                "PAUSED",
                 "FAILED",
                 "COMPLETED",
             )
@@ -291,6 +293,8 @@ def analyses(request: Request):
             name="analyses.html",
             context={
                 "job_groups": job_groups,
+                "history": history, "page": page, "has_next": has_next,
+                "jobs": jobs,
                 "release_links": release_links,
                 "has_active_jobs": has_active_jobs,
             },
@@ -354,16 +358,17 @@ def retry_analysis(job_id: int):
 def clear_analysis_history(status: str):
     normalized = status.upper()
 
-    if normalized not in {"COMPLETED", "FAILED", "CANCELLED"}:
+    if normalized != "ALL" and normalized not in CLEARABLE_JOBS:
         raise HTTPException(
             status_code=400,
-            detail="Only completed or failed jobs can be cleared",
+            detail="Only completed or cancelled jobs can be cleared",
         )
 
+    statuses = CLEARABLE_JOBS if normalized == "ALL" else (normalized,)
     with SessionLocal() as session:
         session.execute(
             update(AnalysisJob)
-            .where(AnalysisJob.status == normalized).values(hidden=True)
+            .where(AnalysisJob.status.in_(statuses)).values(hidden=True)
         )
         session.commit()
 

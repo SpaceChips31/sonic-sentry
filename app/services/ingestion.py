@@ -70,6 +70,7 @@ def observe_album(source: AnalysisSource, album: Path, now: float, settle_second
             session.commit()
             return 0
         if observation.fingerprint != signature or observation.state == "MISSING":
+            observation.hidden = False
             observation.fingerprint, observation.stable_since = signature, now
             observation.state, observation.job_id, observation.content_hash = "WAITING", None, None
             observation.message = None
@@ -79,6 +80,8 @@ def observe_album(source: AnalysisSource, album: Path, now: float, settle_second
             if observation.job_id:
                 job = session.get(AnalysisJob, observation.job_id)
                 if job:
+                    if observation.state != job.status:
+                        observation.hidden = False
                     observation.state = job.status
                     session.commit()
             return 0

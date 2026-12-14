@@ -6,7 +6,9 @@ from app.database import Base
 
 ADDITIONS = {
     "tracks": {"content_hash": "VARCHAR", "review_reason": "VARCHAR"},
-    "file_transfers": {"progress_bytes": "INTEGER NOT NULL DEFAULT 0", "total_bytes": "INTEGER NOT NULL DEFAULT 0","trash_entry_id": "VARCHAR", "actor": "VARCHAR NOT NULL DEFAULT 'local'"},
+    "file_tasks": {"hidden": "BOOLEAN NOT NULL DEFAULT 0"},
+    "source_observations": {"hidden": "BOOLEAN NOT NULL DEFAULT 0"},
+    "file_transfers": {"hidden": "BOOLEAN NOT NULL DEFAULT 0", "progress_bytes": "INTEGER NOT NULL DEFAULT 0", "total_bytes": "INTEGER NOT NULL DEFAULT 0","trash_entry_id": "VARCHAR", "actor": "VARCHAR NOT NULL DEFAULT 'local'"},
     "release_operations": {"actor": "VARCHAR NOT NULL DEFAULT 'local'"},
     "analysis_jobs": {
         "source_id": "INTEGER", "routing_policy": "VARCHAR NOT NULL DEFAULT 'inherit'",
